@@ -1,0 +1,286 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FBA货件全链路追踪管理系统</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Papa Parse for CSV -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5"></script>
+  <!-- SheetJS for Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+  <!-- ==================== 登录页 ==================== -->
+  <div id="auth-page" class="auth-page">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-logo">🚢</div>
+        <h1>FBA 货件追踪</h1>
+        <p>全链路物流管理 · 多人协作</p>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <div class="form-group">
+          <label>邮箱</label>
+          <input type="email" id="auth-email" placeholder="your@email.com" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="auth-password" placeholder="至少6位密码" required minlength="6" autocomplete="current-password">
+        </div>
+        <div id="auth-error" class="auth-error hidden"></div>
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full">登 录</button>
+        <div class="auth-switch">
+          <span id="auth-switch-text">还没有账号？</span>
+          <a href="#" id="auth-switch-link">立即注册</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 主应用 ==================== -->
+  <div id="app-page" class="app-page hidden">
+
+    <!-- 顶部导航栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-logo">🚢</span>
+        <span class="topbar-title">FBA 货件追踪</span>
+      </div>
+      <div class="topbar-center">
+        <div class="search-box">
+          <input type="text" id="search-input" placeholder="搜索货件编号 / SKU / 追踪码 / PO..." class="search-input">
+          <button id="search-btn" class="btn btn-icon" title="搜索">🔍</button>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button id="sync-forwarder-btn" class="btn btn-outline btn-sm" title="从货代系统同步数据">🔄 同步货代</button>
+        <span id="user-email-display" class="user-email"></span>
+        <button id="logout-btn" class="btn btn-ghost btn-sm">退出</button>
+      </div>
+    </header>
+
+    <div class="app-body">
+
+      <!-- 侧边栏 -->
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">状态筛选</h3>
+          <div id="status-filters" class="status-filters"></div>
+        </div>
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">国家筛选</h3>
+          <select id="country-filter" class="filter-select">
+            <option value="">全部国家</option>
+          </select>
+        </div>
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">渠道筛选</h3>
+          <select id="channel-filter" class="filter-select">
+            <option value="">全部渠道</option>
+          </select>
+        </div>
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">日期范围</h3>
+          <input type="date" id="date-from" class="filter-date" title="开始日期">
+          <span class="date-sep">至</span>
+          <input type="date" id="date-to" class="filter-date" title="结束日期">
+        </div>
+        <div class="sidebar-section">
+          <button id="clear-filters-btn" class="btn btn-outline btn-sm btn-full">清除所有筛选</button>
+        </div>
+        <div class="sidebar-section">
+          <h3 class="sidebar-title">数据操作</h3>
+          <button id="export-csv-btn" class="btn btn-outline btn-sm btn-full">📥 导出 CSV</button>
+          <button id="import-csv-btn" class="btn btn-outline btn-sm btn-full">📤 导入 CSV/Excel</button>
+          <input type="file" id="import-file-input" accept=".csv,.xlsx,.xls" class="hidden">
+        </div>
+      </aside>
+
+      <!-- 主内容区 -->
+      <main class="main-content">
+        <div class="toolbar">
+          <h2 class="page-title">货件列表</h2>
+          <div class="toolbar-right">
+            <span id="shipment-count" class="count-badge">0 条货件</span>
+            <button id="add-shipment-btn" class="btn btn-primary">+ 新增货件</button>
+          </div>
+        </div>
+
+        <!-- 表格容器 -->
+        <div class="table-container">
+          <table id="shipment-table" class="shipment-table">
+            <thead>
+              <tr>
+                <th>状态</th>
+                <th>货件编号</th>
+                <th>追踪码</th>
+                <th>PO</th>
+                <th>SKU</th>
+                <th>箱数</th>
+                <th>渠道</th>
+                <th>国家</th>
+                <th>交货代日</th>
+                <th>总费用</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="shipment-tbody">
+              <tr class="empty-row"><td colspan="11">暂无货件数据，点击「+ 新增货件」开始</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pagination" id="pagination"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== 货件详情弹窗 ==================== -->
+  <div id="detail-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3 id="detail-modal-title">货件详情</h3>
+        <button class="modal-close" onclick="closeModal(`detail-modal`)">&times;</button>
+      </div>
+      <div class="modal-body" id="detail-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 货件表单弹窗 ==================== -->
+  <div id="form-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content modal-xl">
+      <div class="modal-header">
+        <h3 id="form-modal-title">新增货件</h3>
+        <button class="modal-close" onclick="closeModal(`form-modal`)">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="shipment-form" class="shipment-form">
+          <input type="hidden" id="form-shipment-uuid">
+          <div class="form-row">
+            <div class="form-group">
+              <label>货件编号 *</label>
+              <input type="text" id="form-shipment-id" required placeholder="FBA1234567890">
+            </div>
+            <div class="form-group">
+              <label>追踪码</label>
+              <input type="text" id="form-tracking-code" placeholder="承运人追踪号">
+            </div>
+            <div class="form-group">
+              <label>PO Number</label>
+              <input type="text" id="form-po-number" placeholder="采购订单号">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>SKU 列表</label>
+              <input type="text" id="form-sku-list" placeholder="SKU1, SKU2, SKU3">
+            </div>
+            <div class="form-group">
+              <label>箱数</label>
+              <input type="number" id="form-box-count" min="0" placeholder="0">
+            </div>
+            <div class="form-group">
+              <label>渠道</label>
+              <input type="text" id="form-channel" placeholder="海运/空运/快递">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>地址库</label>
+              <input type="text" id="form-address-book" placeholder="FBA仓库地址">
+            </div>
+            <div class="form-group">
+              <label>国家</label>
+              <input type="text" id="form-country" placeholder="US/DE/UK/JP...">
+            </div>
+            <div class="form-group">
+              <label>邮政编码</label>
+              <input type="text" id="form-postal-code" placeholder="">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>总重量/体积</label>
+              <input type="text" id="form-weight-volume" placeholder="如: 500kg / 3.2CBM">
+            </div>
+            <div class="form-group">
+              <label>单价</label>
+              <input type="number" id="form-unit-price" min="0" step="0.01" placeholder="0.00">
+            </div>
+            <div class="form-group">
+              <label>费用</label>
+              <input type="number" id="form-total-cost" min="0" step="0.01" placeholder="0.00">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>交货代日期</label>
+              <input type="date" id="form-handover-date">
+            </div>
+            <div class="form-group">
+              <label>当前状态</label>
+              <select id="form-status">
+                <option value="created">已创建</option>
+                <option value="shipped">已发货</option>
+                <option value="arrived_forwarder">已到货代仓</option>
+                <option value="departed">ETD - 已离港</option>
+                <option value="arrived_port">ETA - 已到港</option>
+                <option value="customs">清关中</option>
+                <option value="inland_transit">陆运中</option>
+                <option value="container_picked">已提柜</option>
+                <option value="checked_in">已入仓</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>备注</label>
+            <textarea id="form-notes" rows="2" placeholder="备注信息..."></textarea>
+          </div>
+
+          <!-- 状态时间节点 -->
+          <div class="form-section">
+            <h4>📅 各阶段实际日期</h4>
+            <div class="status-dates-grid" id="form-status-dates"></div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" onclick="closeModal(`form-modal`)">取消</button>
+            <button type="submit" class="btn btn-primary">保存货件</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 导入预览弹窗 ==================== -->
+  <div id="import-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3>导入预览</h3>
+        <button class="modal-close" onclick="closeModal(`import-modal`)">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="import-preview"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal(`import-modal`)">取消</button>
+          <button type="button" id="confirm-import-btn" class="btn btn-primary">确认导入</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- 主应用脚本 -->
+  <script src="app.js"></script>
+</body>
+</html>
