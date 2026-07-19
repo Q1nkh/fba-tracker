@@ -28,15 +28,15 @@ const TIMEOUT_DAYS = {
   arrived_port: 5, customs: 7, inland_transit: 5, container_picked: 3, checked_in: -1
 };
 
-let supabase = null;
+let supabaseClient = null;
 let currentUser = null;
 
 function initSupabase() {
-  if (!SUPABASE_URL || SUPABASE_URL === "YOUR_SUPABASE_URL") {
+  if (!window.supabase) { showToast("Supabase SDK 加载失败，请检查网络", "error"); return false; } if (!SUPABASE_URL || SUPABASE_URL === "YOUR_SUPABASE_URL") {
     showToast("请先在 app.js 中配置 SUPABASE_URL 和 SUPABASE_ANON_KEY", "error");
     return false;
   }
-  supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   return true;
 }
 
@@ -64,7 +64,7 @@ function setupAuth() {
 }
 
 async function checkSession() {
-  var result = await supabase.auth.getSession();
+  var result = await supabaseClient.auth.getSession();
   if (result.data.session) { currentUser = result.data.session.user; showApp(); }
 }
 
@@ -82,8 +82,8 @@ async function handleAuth(e) {
   btn.disabled = true;
   btn.textContent = isLoginMode ? "登录中..." : "注册中...";
   var result = isLoginMode
-    ? await supabase.auth.signInWithPassword({ email: email, password: password })
-    : await supabase.auth.signUp({ email: email, password: password });
+    ? await supabaseClient.auth.signInWithPassword({ email: email, password: password })
+    : await supabaseClient.auth.signUp({ email: email, password: password });
   btn.disabled = false;
   btn.textContent = isLoginMode ? "登 录" : "注 册";
   if (result.error) {
@@ -107,7 +107,7 @@ function toggleAuthMode(e) {
 }
 
 async function handleLogout() {
-  await supabase.auth.signOut();
+  await supabaseClient.auth.signOut();
   currentUser = null; hideApp();
 }
 
@@ -132,7 +132,7 @@ let currentPage = 1;
 var PAGE_SIZE = 25;
 
 async function loadShipments() {
-  var query = supabase.from("shipments").select("*")
+  var query = supabaseClient.from("shipments").select("*")
     .eq("user_id", currentUser.id)
     .order("handover_date", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false });
@@ -173,26 +173,26 @@ async function saveShipment(formData, uuid) {
     notes: formData.notes || ""
   };
   var result = uuid
-    ? await supabase.from("shipments").update(data).eq("id", uuid).eq("user_id", currentUser.id).select()
-    : await supabase.from("shipments").insert(data).select();
+    ? await supabaseClient.from("shipments").update(data).eq("id", uuid).eq("user_id", currentUser.id).select()
+    : await supabaseClient.from("shipments").insert(data).select();
   if (result.error) { showToast("保存失败: " + result.error.message, "error"); return null; }
   await saveStatusDates(result.data[0].id, formData.status_dates || {});
   return result.data[0];
 }
 
 async function saveStatusDates(shipmentId, statusDates) {
-  await supabase.from("status_logs").delete().eq("shipment_id", shipmentId).eq("synced_from_forwarder", false);
+  await supabaseClient.from("status_logs").delete().eq("shipment_id", shipmentId).eq("synced_from_forwarder", false);
   var logs = [];
   for (var key in statusDates) {
     if (statusDates.hasOwnProperty(key) && statusDates[key]) {
       logs.push({ shipment_id: shipmentId, status: key, actual_date: statusDates[key], synced_from_forwarder: false });
     }
   }
-  if (logs.length > 0) await supabase.from("status_logs").insert(logs);
+  if (logs.length > 0) await supabaseClient.from("status_logs").insert(logs);
 }
 
 async function loadStatusDates(shipmentId) {
-  var result = await supabase.from("status_logs").select("status, actual_date, synced_from_forwarder")
+  var result = await supabaseClient.from("status_logs").select("status, actual_date, synced_from_forwarder")
     .eq("shipment_id", shipmentId).order("actual_date", { ascending: true });
   var map = {};
   if (result.data) result.data.forEach(function(d) { if (!map[d.status]) map[d.status] = d; });
@@ -201,7 +201,7 @@ async function loadStatusDates(shipmentId) {
 
 async function deleteShipment(id) {
   if (!confirm("确定删除该货件？此操作不可恢复。")) return;
-  var result = await supabase.from("shipments").delete().eq("id", id).eq("user_id", currentUser.id);
+  var result = await supabaseClient.from("shipments").delete().eq("id", id).eq("user_id", currentUser.id);
   if (result.error) { showToast("删除失败: " + result.error.message, "error"); return; }
   showToast("已删除", "success"); loadShipments();
 }
@@ -601,7 +601,7 @@ async function _syncFromForwarderOriginal() {
           }
         }
         if (match) {
-          await supabase.from("status_logs").upsert({
+          await supabaseClient.from("status_logs").upsert({
             shipment_id: match.id,
             status: item.status || match.status,
             actual_date: item.date || new Date().toISOString().slice(0, 10),
