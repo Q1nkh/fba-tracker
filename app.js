@@ -1,11 +1,11 @@
-﻿/* ============================================================
+/* ============================================================
    FBA货件全链路追踪管理系统 - 主应用脚本
    部署前请在下方填入 Supabase 项目信息
    ============================================================ */
 
 // ==================== 配置 ====================
-const SUPABASE_URL = "YOUR_SUPABASE_URL";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL = "https://bereuccqgumrxweblqvy.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_8izFUyjVw4kPbl-2s0IO9Q_egUxRTCv";
 
 // 阶段定义
 const STATUSES = [
@@ -572,6 +572,9 @@ function exportCSV() {
 
 // ==================== 货代 API 同步 ====================
 async function syncFromForwarder() {
+  showToast("货代同步需要部署后端函数，当前环境不支持", "info");
+}
+async function _syncFromForwarderOriginal() {
   showToast("正在连接货代系统...", "info");
   try {
     var response = await fetch("/api/forwarder", {

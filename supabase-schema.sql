@@ -1,40 +1,40 @@
-﻿-- ============================================================
+-- ============================================================
 -- FBA货件全链路追踪管理系统 - Supabase 数据库 Schema
 -- 使用方式：在 Supabase SQL Editor 中粘贴并执行全部语句
 -- ============================================================
 
 -- 1. 创建货件状态枚举类型
 CREATE TYPE shipment_status AS ENUM (
-  ''created'',         -- 已创建
-  ''shipped'',         -- 已发货
-  ''arrived_forwarder'', -- 已到货代仓
-  ''departed'',        -- ETD 已离港
-  ''arrived_port'',    -- ETA 已到港
-  ''customs'',         -- 清关中
-  ''inland_transit'',  -- 陆运中
-  ''container_picked'',-- 已提柜
-  ''checked_in''       -- 已入仓
+  'created',         -- 已创建
+  'shipped',         -- 已发货
+  'arrived_forwarder', -- 已到货代仓
+  'departed',        -- ETD 已离港
+  'arrived_port',    -- ETA 已到港
+  'customs',         -- 清关中
+  'inland_transit',  -- 陆运中
+  'container_picked',-- 已提柜
+  'checked_in'       -- 已入仓
 );
 
 -- 2. 创建货件主表
 CREATE TABLE shipments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  shipment_id TEXT NOT NULL DEFAULT '''',
-  tracking_code TEXT DEFAULT '''',
-  po_number TEXT DEFAULT '''',
-  sku_list TEXT DEFAULT '''',
+  shipment_id TEXT NOT NULL DEFAULT '',
+  tracking_code TEXT DEFAULT '',
+  po_number TEXT DEFAULT '',
+  sku_list TEXT DEFAULT '',
   box_count INTEGER DEFAULT 0,
-  channel TEXT DEFAULT '''',
-  address_book TEXT DEFAULT '''',
-  country TEXT DEFAULT '''',
-  postal_code TEXT DEFAULT '''',
-  weight_volume TEXT DEFAULT '''',
+  channel TEXT DEFAULT '',
+  address_book TEXT DEFAULT '',
+  country TEXT DEFAULT '',
+  postal_code TEXT DEFAULT '',
+  weight_volume TEXT DEFAULT '',
   unit_price NUMERIC(12,2) DEFAULT 0,
   total_cost NUMERIC(12,2) DEFAULT 0,
   handover_date DATE,
-  status shipment_status DEFAULT ''created'',
-  notes TEXT DEFAULT '''',
+  status shipment_status DEFAULT 'created',
+  notes TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
